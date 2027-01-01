@@ -1,0 +1,30 @@
+name: Rotate reviewer
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, ready_for_review, reopened]
+
+# Use only the trusted base workflow. Never fetch or execute PR content here.
+permissions:
+  pull-requests: write
+
+jobs:
+  request:
+    if: github.event.pull_request.draft == false && github.repository == 'Mega-Zergers-2027-ASC/icon'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Request one teammate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          eligible=()
+          for member in GalenoJiao Thearthman frozenLin Benson-mk Wang-Yujing; do
+            if [[ ${member,,} != "${AUTHOR,,}" ]]; then eligible+=("$member"); fi
+          done
+          reviewer=${eligible[$(((PR - 1) % ${#eligible[@]}))]}
+          echo "Requesting review from $reviewer"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pulls/$PR/requested_reviewers" \
+            -f "reviewers[]=$reviewer" --silent

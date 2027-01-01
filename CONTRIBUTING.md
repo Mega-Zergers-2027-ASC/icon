@@ -1,0 +1,26 @@
+# Contributing
+
+Claim an issue, describe the intended changes and coordinate shared hardware. Use [the team branch conventions](AGENTS.md). Create a draft PR early if another patch depends on yours.
+
+## Run before review
+
+From the repository root with Bash, Python 3, ShellCheck and actionlint on PATH, stage your intended changes and run
+
+```bash
+git diff --cached --check
+shellcheck scripts/*.sh config/asc/*.sh
+actionlint
+scripts/bootstrap.sh --check
+python3 -m unittest discover -s tests -v
+python3 scripts/check_repository.py
+```
+
+CI checks syntax, patch application, tests and tracked artifacts. The repository check rejects common generated files, symlinks, and files over 5 MiB. Inspect the diff yourself for private data. CI runs after publication.
+
+## Review and merge
+
+Open a PR against main with a Conventional Commit title. The team is requested via CODEOWNERS. A workflow also chooses an individual by PR number modulo the eligible roster, skipping the author. Update the roster in the review workflow and AGENTS.md when membership changes.
+
+One teammate must approve the latest changes. Address all threads and update your branch if main advances. Squash merging is the only enabled method. Select **Enable auto-merge** on the PR to merge after all requirements pass. GitHub removes the merged branch.
+
+Reviewers should check CPU compliance, test coverage, reproducibility and benchmark evidence. A documentation-only PR can mark performance fields as inapplicable.
