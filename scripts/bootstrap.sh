@@ -36,7 +36,7 @@ build_index() (
     echo "Patches must only change icon-model/" >&2
     exit 1
   fi
-  git write-tree > "$tmp/tree"
+  if ! "$check"; then git write-tree --missing-ok > "$tmp/tree"; fi
 )
 build_index
 if "$check"; then

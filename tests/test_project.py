@@ -68,6 +68,10 @@ class ProjectTests(unittest.TestCase):
         file.write_text("local work\n")
         self.invoke("scripts/bootstrap.sh", "--check")
         self.assertEqual(file.read_text(), "local work\n")
+        outside = patches / "0002-input-change.patch"
+        outside.write_text("--- /dev/null\n+++ b/testcase/input\n@@ -0,0 +1 @@\n+changed\n")
+        self.invoke("scripts/bootstrap.sh", "--check", success=False)
+        outside.unlink()
         (patches / "0000-test.patch").unlink()
         self.invoke("scripts/bootstrap.sh", "--check", success=False)
         pin.write_text("bad")
