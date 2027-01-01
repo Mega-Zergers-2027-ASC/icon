@@ -20,5 +20,5 @@ These instructions apply to the whole repository. Read the issue and [marking sc
 
 1. Run the commands in CONTRIBUTING.md. Report exactly what passed, failed or could not run.
 2. For code affecting results or speed, provide reproduction steps and a sanitized benchmark summary. Include timings, variability, speedup, correctness checks and any differences. Never claim scientific validation on the strength of CI alone.
-3. The team owns every path. A workflow requests one rotating reviewer. If unavailable, request another non-author teammate. Review the entire patch series, methodology and failure cases before approving.
+3. The team owns every path. A workflow requests one rotating reviewer for team branches. If unavailable, request another non-author teammate. Review the entire patch series, methodology and failure cases before approving.
 4. Resolve review threads and refresh stale approvals after changes. Enable squash auto-merge only when requested. Leave final human approval to a teammate.

@@ -1,20 +1,22 @@
 name: Rotate reviewer
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
-    types: [opened, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened, review_requested]
 
-# Use only the trusted base workflow. Never fetch or execute PR content here.
+# For team branches only. Never fetch or run source in the reviewer job.
 permissions:
   pull-requests: write
 
 jobs:
   request:
-    if: github.event.pull_request.draft == false && github.repository == 'Mega-Zergers-2027-ASC/icon'
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.repository == 'Mega-Zergers-2027-ASC/icon'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Request one teammate
+        id: rotate
+        if: github.event.action != 'review_requested'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -28,3 +30,62 @@ jobs:
           echo "Requesting review from $reviewer"
           gh api --method POST "repos/$GITHUB_REPOSITORY/pulls/$PR/requested_reviewers" \
             -f "reviewers[]=$reviewer" --silent
+          echo "reviewer=$reviewer" >> "$GITHUB_OUTPUT"
+
+      # Requests made with GITHUB_TOKEN do not trigger another review_requested run.
+      # For manual requests use the event's individual reviewer, ignoring team requests.
+      - name: Mention the assigned reviewer in Discord
+        if: steps.rotate.outputs.reviewer || github.event.requested_reviewer.login
+        env:
+          REVIEWER: ${{ steps.rotate.outputs.reviewer || github.event.requested_reviewer.login }}
+          PR: ${{ github.event.pull_request.number }}
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          IDS: ${{ secrets.DISCORD_REVIEWER_IDS }}
+        shell: python
+        run: |
+          import http.client
+          import json
+          import os
+          import re
+          import sys
+
+          env = os.environ
+          if not env["WEBHOOK"] or not env["IDS"]:
+              print("::warning::Discord notification skipped. Configure DISCORD_WEBHOOK_URL and DISCORD_REVIEWER_IDS.")
+              sys.exit(0)
+
+          try:
+              mapping = json.loads(env["IDS"])
+              ids = {name.lower(): str(value) for name, value in mapping.items()}
+          except (ValueError, AttributeError):
+              sys.exit("::error::DISCORD_REVIEWER_IDS must be a JSON object.")
+
+          reviewer = env["REVIEWER"]
+          uid = ids.get(reviewer.lower())
+          if not uid:
+              print(f"::warning::No Discord ID configured for {reviewer}. No mention sent.")
+              sys.exit(0)
+          if not re.fullmatch(r"[1-9][0-9]{16,19}", uid) or list(ids.values()).count(uid) != 1:
+              sys.exit("::error::Reviewer needs a unique numeric Discord user ID.")
+
+          url = re.fullmatch(r"https://discord\.com(/api/webhooks/[0-9]+/[A-Za-z0-9._-]+)", env["WEBHOOK"].strip())
+          if not url:
+              sys.exit("::error::Use the original Discord channel webhook URL.")
+          pr = env["PR"]
+          link = f"https://github.com/{env['GITHUB_REPOSITORY']}/pull/{pr}"
+          payload = {
+              "content": f"<@{uid}> Please review ICON PR #{pr} — {link}",
+              "allowed_mentions": {"parse": [], "users": [uid]},
+          }
+          try:
+              conn = http.client.HTTPSConnection("discord.com", timeout=15)
+              conn.request("POST", url[1] + "?wait=true", json.dumps(payload),
+                           {"Content-Type": "application/json", "User-Agent": "ICON-Review/1.0"})
+              response = conn.getresponse()
+              if response.status != 200:
+                  sys.exit(f"::error::Discord returned HTTP {response.status}. Check webhook settings.")
+              if [m["id"] for m in json.load(response)["mentions"]] != [uid]:
+                  sys.exit("::error::Discord did not confirm the reviewer mention. Verify membership and ID.")
+          except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
+              sys.exit("::error::Could not confirm Discord delivery. Check the channel before retrying.")
+          print(f"Discord confirmed the mention for {reviewer} on PR #{pr}.")
