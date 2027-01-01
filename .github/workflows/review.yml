@@ -1,16 +1,16 @@
 name: Rotate reviewer
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, ready_for_review, reopened]
 
-# Use only the trusted base workflow. Never fetch or execute PR content here.
+# For team branches only. Never fetch or run source in the reviewer job.
 permissions:
   pull-requests: write
 
 jobs:
   request:
-    if: github.event.pull_request.draft == false && github.repository == 'Mega-Zergers-2027-ASC/icon'
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.repository == 'Mega-Zergers-2027-ASC/icon'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

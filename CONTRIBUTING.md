@@ -19,7 +19,7 @@ CI checks syntax, patch application, tests and tracked artifacts. The repository
 
 ## Review and merge
 
-Open a PR against main with a Conventional Commit title. The team is requested via CODEOWNERS. A workflow also chooses an individual by PR number modulo the eligible roster, skipping the author. Update the roster in the review workflow and AGENTS.md when membership changes.
+Open a PR against main with a Conventional Commit title. The team is requested via CODEOWNERS. For branches in this repository, a workflow also chooses an individual by PR number modulo the eligible roster, skipping the author. Update the roster in the review workflow and AGENTS.md when membership changes.
 
 One teammate must approve the latest changes. Address all threads and update your branch if main advances. Squash merging is the only enabled method. Select **Enable auto-merge** on the PR to merge after all requirements pass. GitHub removes the merged branch.
 
