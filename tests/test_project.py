@@ -84,8 +84,10 @@ class ProjectTests(unittest.TestCase):
         ]
         self.assertEqual(measure(lines, 20), (21, [40.0], False))
         self.assertEqual(measure(lines), (41, [40.0, 40.0], False))
+        complete = lines + ["Script run successfully: OK"]
+        self.assertEqual(measure(complete, expected=41), (41, [40.0, 40.0], True))
         for bad in (lines[:20], lines[1:], lines[:30] + lines[31:],
-                    lines + ["Script run successfully: OK"]):
+                    complete):
             with self.assertRaises(ValueError):
                 measure(bad)
 
@@ -98,9 +100,14 @@ class ProjectTests(unittest.TestCase):
             path.mkdir(parents=True)
         (case / f"{name}.date").write_text("1979-07-01")
         (case / f"{name}.config").write_text("INPUT_ROOT = old\nINTERVAL = P2M\n")
-        for path in [src / "bin/icon", src / "utils/mkexp/mkexp"]:
-            path.write_text(f"#!/bin/sh\nmkdir -p experiments/{name}/scripts\nprintf '%s\\n' \"$@\" > args\n")
-            path.chmod(0o755)
+        (src / "bin/icon").touch(mode=0o755)
+        mkexp = src / "utils/mkexp/mkexp"
+        mkexp.write_text(
+            "#!/bin/sh\n"
+            f"mkdir -p experiments/${{APE_TRIAL:+${{APE_TRIAL}}/}}{name}/scripts\n"
+            "printf '%s\\n' \"$@\" > args\n"
+        )
+        mkexp.chmod(0o755)
         return src, case, name
 
     def test_restart_preparation(self):
@@ -126,3 +133,31 @@ class ProjectTests(unittest.TestCase):
             "jobs.run.threads_per_task=2",
             "MPI.command=mpirun --bind-to core --map-by slot:PE=2 --report-bindings",
         ])
+
+    def test_named_trials(self):
+        src, case, name = self.restart_fixture()
+        cfg = case / f"{name}.config"
+        original = cfg.read_text() + "FINAL_DATE = 1979-09-01\nATMO_TIME_STEP = PT1M\n"
+        cfg.write_text(original)
+        with unittest.mock.patch.dict(os.environ, TESTCASE_DIR=str(case), MPI_RANKS="8",
+                                      OMP_NUM_THREADS="1", APE_IO_RANKS="0"):
+            for steps, day, interval in [(45, "07-01T00:45:00", "PT260685M"),
+                                         (21600, "07-16T00:00:00", "P196D"),
+                                         (44640, "08-01T00:00:00", "P212D")]:
+                trial = f"test-{steps}"
+                os.environ.update(APE_TRIAL=trial, APE_STEPS=str(steps))
+                self.invoke("scripts/run.sh", "prepare", "--openmpi")
+                self.invoke("scripts/run.sh", "prepare", "--openmpi", success=False)
+                base = src / "experiments" / trial
+                saved = (base / f"{name}.config").read_text()
+                self.assertIn(f"FINAL_DATE = 1979-{day}", saved)
+                self.assertIn(f"INTERVAL = {interval}", saved)
+                self.assertIn("ATMO_TIME_STEP = PT1M", saved)
+                self.assertIn("parallel_nml.num_io_procs=0", (src / "args").read_text())
+                self.assertTrue((base / name / "scripts" / f"{name}.date").is_file())
+            for trial, steps, io in [("", "45", "0"), ("../outside", "45", "0"),
+                                     ("bad", "0", "0"), ("bad", "45", "8")]:
+                os.environ.update(APE_TRIAL=trial, APE_STEPS=steps, APE_IO_RANKS=io)
+                self.invoke("scripts/run.sh", "prepare", "--openmpi", success=False)
+        self.assertEqual(cfg.read_text(), original)
+        self.assertFalse((src / "run" / f"{name}.config").exists())

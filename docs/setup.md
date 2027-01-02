@@ -44,3 +44,41 @@ The packaged reference run uses PT4M. Keep the generated settings and the same
 environment for benchmarking. The default APE layout reserves two ranks for I/O.
 See the [120-step baseline](../benchmarks/2-ape-cpu.md) for the exact build,
 timing method and limits of a short run.
+
+### Separate local trials
+
+For a shorter team exercise, set a unique `APE_TRIAL` and the number of
+one-minute steps before preparing. Keep `APE_TRIAL` exported through launch.
+Without a trial name, the original case and its two-month interval remain
+the default. The example below runs 45 simulated minutes on eight cores.
+
+```bash
+export MPI_RANKS=8 OMP_NUM_THREADS=1 OMP_STACKSIZE=256M
+export GFORTRAN_UNBUFFERED_PRECONNECTED=y
+export APE_TRIAL=sample-a APE_STEPS=45 APE_IO_RANKS=2
+ulimit -s unlimited
+scripts/run.sh prepare --openmpi
+case_dir=.work/ASC26-icon/icon-model/experiments/$APE_TRIAL/ape_from_spinup
+grep -E 'START=|modeltimestep|experimentstopdate|num_io_procs' "$case_dir/scripts/ape_from_spinup.run"
+scripts/run.sh start
+python3 scripts/ape_progress.py "$case_dir/scripts/ape_from_spinup.run.log" --expected-steps "$APE_STEPS"
+```
+
+Change the trial name on every repeat. Set `APE_IO_RANKS=0` for synchronous
+output by the compute ranks. Keep daily output enabled. Use `APE_STEPS=21600`
+for July 1–16 or `44640` for July 1–August 1. The generated config sets the
+stop date relative to the July restart and aligns the final checkpoint to
+ICON's January 1 experiment origin. For the 15-day case the checkpoint
+interval is therefore P196D. Only the last 15 days are computed.
+
+The progress tool times complete 20-step blocks between step-start markers.
+Use the process wall clock for end-to-end timings. Compare equal-time restart
+directories with NumPy and netCDF4 installed.
+
+```bash
+python3 scripts/compare_ape_restart.py "$reference_dir" "$candidate_dir"
+```
+
+This compares the single-patch restart fields after reordering by global
+grid index. Review the reported differences and compare daily fields
+separately. See the [local trial log](../benchmarks/2-ape-trials.md).
