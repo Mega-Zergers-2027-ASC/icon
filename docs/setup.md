@@ -71,6 +71,13 @@ stop date relative to the July restart and aligns the final checkpoint to
 ICON's January 1 experiment origin. For the 15-day case the checkpoint
 interval is therefore P196D. Only the last 15 days are computed.
 
+For a block size trial, set `APE_NPROMA=64` before preparing a new named
+case. This sets `parallel_nml.nproma` and leaves the sub-block setting
+alone. The reference uses 32 for both. Check the effective values in the
+model log, as smaller main blocks can also reduce the sub-block size.
+Unset `APE_NPROMA` to use the supplied default. For a hybrid run use
+`MPI_RANKS=4 OMP_NUM_THREADS=2 APE_IO_RANKS=0` on the same eight cores.
+
 The progress tool times complete 20-step blocks between step-start markers.
 Use the process wall clock for end-to-end timings. Compare equal-time restart
 directories with NumPy and netCDF4 installed.

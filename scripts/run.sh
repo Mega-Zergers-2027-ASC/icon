@@ -39,7 +39,12 @@ case ${1:-} in
         fi
         set -- "$@" "namelists.NAMELIST_atm.parallel_nml.num_io_procs=$APE_IO_RANKS"
       fi
-    elif [[ -n ${APE_STEPS:-}${APE_IO_RANKS:-} ]]; then
+      if [[ -n ${APE_NPROMA+x} ]]; then
+        [[ $APE_NPROMA =~ ^[1-9][0-9]*$ ]] ||
+          { echo "Set APE_NPROMA to a positive integer" >&2; exit 2; }
+        set -- "$@" "namelists.NAMELIST_atm.parallel_nml.nproma=$APE_NPROMA"
+      fi
+    elif [[ -n ${APE_STEPS:-}${APE_IO_RANKS:-}${APE_NPROMA+x} ]]; then
       echo "Use APE_TRIAL for local experiments" >&2
       exit 2
     fi

@@ -134,6 +134,20 @@ class ProjectTests(unittest.TestCase):
             "MPI.command=mpirun --bind-to core --map-by slot:PE=2 --report-bindings",
         ])
 
+    def test_trial_nproma(self):
+        src, case, _ = self.restart_fixture()
+        with unittest.mock.patch.dict(os.environ, TESTCASE_DIR=str(case), APE_NPROMA="64"):
+            self.invoke("scripts/run.sh", "prepare", success=False)
+            os.environ["APE_TRIAL"] = "block-size"
+            for invalid in ("", "0", "-1", "2+2", "08"):
+                os.environ["APE_NPROMA"] = invalid
+                self.invoke("scripts/run.sh", "prepare", success=False)
+            os.environ["APE_NPROMA"] = "64"
+            self.invoke("scripts/run.sh", "prepare")
+        args = (src / "args").read_text().splitlines()
+        self.assertIn("namelists.NAMELIST_atm.parallel_nml.nproma=64", args)
+        self.assertNotIn("nproma_sub", " ".join(args))
+
     def test_named_trials(self):
         src, case, name = self.restart_fixture()
         cfg = case / f"{name}.config"
