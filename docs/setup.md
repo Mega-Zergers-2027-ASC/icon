@@ -1,6 +1,6 @@
 # Setup on a CPU cluster
 
-Use Linux, Bash, Git with partial clone support, Git LFS, Python 3 and GNU Make. For the build, load a compatible Fortran/C/C++ compiler suite, MPI, NetCDF C and Fortran, HDF5 and the other libraries needed by the chosen [ICON configuration](https://docs.icon-model.org/buildrun/buildrun_building.html). Activate the Python environment for mkexp described by the packaged utils/mkexp documentation.
+Use Linux, Bash, Git with partial clone support, Git LFS, Python 3 and GNU Make. For the build, load a compatible Fortran/C/C++ compiler suite, MPI, NetCDF C and Fortran, HDF5 and the other libraries needed by the chosen [ICON configuration](https://docs.icon-model.org/buildrun/buildrun_building.html). The pinned package also needs Autoconf, Automake, Libtool and Ruby to generate the missing CDI configure script and Fortran bindings. Activate the Python environment for mkexp described by the packaged utils/mkexp documentation.
 
 ## Source
 
@@ -27,3 +27,20 @@ scripts/run.sh start sbatch   # submit the generated job on Slurm
 ```
 
 For a missing restart link, inspect the active work/run_* directory. The link multifile_restart_atm.mfr must point to the copied restart directory containing attributes.nc and patch1_0.nc. Check the run log and [validate the output](validation.md).
+
+## One node with Open MPI 4
+
+Outside Slurm, use `prepare --openmpi` in place of `prepare` in the steps above.
+Set the layout **before** preparation. The generated Bash script launches MPI
+internally, binding each rank to `OMP_NUM_THREADS` physical cores.
+
+```bash
+export MPI_RANKS=8 OMP_NUM_THREADS=1
+scripts/run.sh prepare --openmpi
+```
+
+Check `START`, `cpus_per_node`, the thread count and `modeltimestep = 'PT1M'` in the generated script.
+The packaged reference run uses PT4M. Keep the generated settings and the same
+environment for benchmarking. The default APE layout reserves two ranks for I/O.
+See the [120-step baseline](../benchmarks/2-ape-cpu.md) for the exact build,
+timing method and limits of a short run.

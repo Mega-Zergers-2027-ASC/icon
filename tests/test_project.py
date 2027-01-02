@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 import shutil
 import subprocess
@@ -6,6 +7,7 @@ import tempfile
 import unittest
 import unittest.mock
 
+from scripts.ape_progress import measure
 from scripts.check_repository import prohibited
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,7 +75,21 @@ class ProjectTests(unittest.TestCase):
         pin.write_text("bad")
         self.invoke("scripts/bootstrap.sh", "--check", success=False)
 
-    def test_restart_preparation(self):
+    def test_ape_timing(self):
+        start = datetime(1979, 7, 1)
+        lines = [
+            f"{(start + timedelta(seconds=i * 2)).isoformat()}:  Time step:    {65160 + i}"
+            f" model time {start + timedelta(minutes=i)}.000\n"
+            for i in range(1, 42)
+        ]
+        self.assertEqual(measure(lines, 20), (21, [40.0], False))
+        self.assertEqual(measure(lines), (41, [40.0, 40.0], False))
+        for bad in (lines[:20], lines[1:], lines[:30] + lines[31:],
+                    lines + ["Script run successfully: OK"]):
+            with self.assertRaises(ValueError):
+                measure(bad)
+
+    def restart_fixture(self):
         src = self.root / ".work/ASC26-icon/icon-model"
         case = self.root / ".work/ASC26-icon/testcase"
         name = "ape_from_spinup"
@@ -83,11 +99,30 @@ class ProjectTests(unittest.TestCase):
         (case / f"{name}.date").write_text("1979-07-01")
         (case / f"{name}.config").write_text("INPUT_ROOT = old\nINTERVAL = P2M\n")
         for path in [src / "bin/icon", src / "utils/mkexp/mkexp"]:
-            path.write_text(f"#!/bin/sh\nmkdir -p experiments/{name}/scripts\n")
+            path.write_text(f"#!/bin/sh\nmkdir -p experiments/{name}/scripts\nprintf '%s\\n' \"$@\" > args\n")
             path.chmod(0o755)
+        return src, case, name
+
+    def test_restart_preparation(self):
+        src, case, name = self.restart_fixture()
         with unittest.mock.patch.dict(os.environ, TESTCASE_DIR=str(case)):
             self.invoke("scripts/run.sh", "prepare")
             self.invoke("scripts/run.sh", "prepare", success=False)
         self.assertEqual((src / f"run/{name}.config").read_text(),
                          f"INPUT_ROOT = {case}/pool/data\nINTERVAL = P2M\n")
         self.assertTrue((src / f"experiments/{name}/scripts/{name}.date").exists())
+        self.assertEqual((src / "args").read_text().splitlines(), [f"run/{name}.config"])
+
+    def test_local_openmpi(self):
+        src, case, name = self.restart_fixture()
+        with unittest.mock.patch.dict(os.environ, TESTCASE_DIR=str(case), OMP_NUM_THREADS="2"):
+            for ranks in ("", "0", "2+2", "08"):
+                os.environ["MPI_RANKS"] = ranks
+                self.invoke("scripts/run.sh", "prepare", "--openmpi", success=False)
+            os.environ["MPI_RANKS"] = "4"
+            self.invoke("scripts/run.sh", "prepare", "--openmpi")
+        self.assertEqual((src / "args").read_text().splitlines(), [
+            f"run/{name}.config", "jobs.ksh=/bin/bash", "jobs.run.cpus_per_node=8",
+            "jobs.run.threads_per_task=2",
+            "MPI.command=mpirun --bind-to core --map-by slot:PE=2 --report-bindings",
+        ])
